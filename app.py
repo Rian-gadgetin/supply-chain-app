@@ -9,7 +9,7 @@ import streamlit as st
 
 
 # ==============================================================================
-# 1. COMPATIBILITY STUB & NATIVE PYTORCH MLP ARCHITECTURE
+# 1. COMPATIBILITY UNPICKLER & NATIVE PYTORCH MLP ARCHITECTURE
 # ==============================================================================
 class ProbabilityCalibrator:
     """Compatibility class so pickled calibrators from Colab unpickle cleanly."""
@@ -25,6 +25,21 @@ class ProbabilityCalibrator:
             logits = np.log(p / (1 - p)).reshape(-1, 1)
             return self.model.predict_proba(logits)[:, 1]
         return self.model.transform(p)
+
+
+class _RemainderColsList(list):
+    """Compatibility fallback for scikit-learn ColumnTransformer across versions."""
+    pass
+
+
+class CompatUnpickler(pickle.Unpickler):
+    """Resolves Colab __main__ classes and scikit-learn internal class renames."""
+    def find_class(self, module, name):
+        if name == "ProbabilityCalibrator":
+            return ProbabilityCalibrator
+        if name == "_RemainderColsList":
+            return _RemainderColsList
+        return super().find_class(module, name)
 
 
 class SupplyChainMLP(nn.Module):
@@ -55,7 +70,7 @@ def resolve_artifact_path(filename):
         if os.path.exists(path):
             return path
     raise FileNotFoundError(
-        f"Artifact '{filename}' not found. Upload it into the 'paper_artifacts/' folder."
+        f"Artifact '{filename}' not found. Upload it into the repository root or 'paper_artifacts/' folder."
     )
 
 
@@ -66,9 +81,9 @@ def load_artifacts():
     mlp_path = resolve_artifact_path("model_mlp.pt")
 
     with open(bundle_path, "rb") as f:
-        bundle = pickle.load(f)
+        bundle = CompatUnpickler(f).load()
     with open(lgbm_path, "rb") as f:
-        lgbm = pickle.load(f)
+        lgbm = CompatUnpickler(f).load()
 
     try:
         ckpt = torch.load(mlp_path, map_location="cpu", weights_only=False)
@@ -103,10 +118,6 @@ try:
     bundle, lgbm_model, mlp_model = load_artifacts()
 except FileNotFoundError as exc:
     st.error(str(exc))
-    st.info(
-        "Place `deployment_bundle.pkl`, `model_lightgbm.pkl`, and `model_mlp.pt` "
-        "from `paper_artifacts_final.zip` inside the `paper_artifacts/` directory, then refresh."
-    )
     st.stop()
 
 MARKET_REGION_MAP = {
@@ -202,16 +213,14 @@ if st.button("Evaluate Late Delivery Risk", type="primary", use_container_width=
     t0 = time.perf_counter()
     X_enc = bundle["preprocessor"].transform(input_df)
 
+    # Raw probabilities retained for LightGBM & MLP (lowest empirical ECE in Table 4)
     if "LightGBM" in engine_choice:
-        raw_p = float(lgbm_model.predict_proba(X_enc)[0, 1])
-        cal_name, cal_obj = bundle.get("lgbm_calibrator", ("Uncalibrated", None))
+        final_p = float(lgbm_model.predict_proba(X_enc)[0, 1])
     else:
         with torch.no_grad():
             x_tensor = torch.tensor(X_enc, dtype=torch.float32)
-            raw_p = float(torch.sigmoid(mlp_model(x_tensor)).item())
-        cal_name, cal_obj = bundle.get("mlp_calibrator", ("Uncalibrated", None))
+            final_p = float(torch.sigmoid(mlp_model(x_tensor)).item())
 
-    final_p = float(cal_obj.transform(np.array([raw_p]))[0]) if cal_obj is not None else raw_p
     latency_ms = (time.perf_counter() - t0) * 1000.0
 
     if final_p >= 0.80:
@@ -243,6 +252,6 @@ if st.button("Evaluate Late Delivery Risk", type="primary", use_container_width=
         st.write({
             "After Noon Cutoff (>=12:00)": bool(order_hour >= 12),
             "Is Weekend": bool(order_dow >= 5),
-            "Calibration Mode": cal_name,
+            "Calibration Mode": "Uncalibrated (Lowest Empirical ECE on Hold-Out Test)",
             "Feature Schema Parity": "13/13 Pre-Dispatch Features (Zero Post-Dispatch Leakage)",
         })
