@@ -11,16 +11,14 @@ Proof-of-concept decision support repository accompanying the empirical study on
 ## Repository Structure
 ```text
 .
-├── app.py                              # Streamlit proof-of-concept simulator (13-feature parity)
-├── requirements.txt                    # Python dependencies (CPU-optimized PyTorch)
-├── packages.txt                        # Linux OpenMP dependency for LightGBM
 ├── .streamlit/
 │   └── config.toml                     # Clean Light Mode theme for journal figures
-├── LOOKER_STUDIO_SETUP_GUIDE.md        # Calculated fields & dashboard blueprint
-└── paper_artifacts/
-    ├── deployment_bundle.pkl           # Preprocessor, valid categories, calibration metadata
-    ├── model_lightgbm.pkl              # Trained LightGBM model
-    └── model_mlp.pt                    # Trained PyTorch MLP weights (64-32 architecture)
+├── app.py                              # Streamlit proof-of-concept simulator (13-feature parity)
+├── requirements.txt                    # Python dependencies (CPU-optimized PyTorch)
+├── packages.txt                        # Linux OpenMP dependency for LightGBM                  
+├── deployment_bundle.pkl               # Preprocessor, valid categories, calibration metadata
+├── model_lightgbm.pkl                  # Trained LightGBM model
+└── model_mlp.pt                        # Trained PyTorch MLP weights (64-32 architecture)
 ```
 
 ## Deployment on Streamlit Community Cloud
